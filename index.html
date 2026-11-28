@@ -1,0 +1,229 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Puffball Sky Run</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: full-bleed WebGL canvas, HUD pinned to corners, centered start/win card. Single committed look (daytime sky). */
+:root{
+  --sky:#8fd3ff; --ink:#3b2a5a; --card:#fff8fb; --pink:#ff8fb8; --pink-d:#e0558a;
+  --gold:#ffd84a; --leaf:#6fd36b; --shadow:rgba(59,42,90,.25);
+  --ov:rgba(143,211,255,.55); --font:'Fredoka',ui-rounded,'Trebuchet MS',system-ui,sans-serif;
+}
+html,body{height:100%;margin:0;background:var(--sky);color:var(--ink);font-family:var(--font);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;pointer-events:none;color:#fff;text-shadow:0 2px 0 var(--ink),0 0 8px var(--shadow);font-weight:700}
+#top{left:max(16px,env(safe-area-inset-left,0px));top:calc(12px + env(safe-area-inset-top,0px));display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#hearts{display:flex;gap:4px}
+.heart{width:26px;height:26px;background:var(--pink);border:3px solid var(--ink);border-radius:50%;box-sizing:border-box;box-shadow:inset -4px -4px 0 var(--pink-d);transition:transform .15s,opacity .2s}
+.heart.off{background:#cfc4df;box-shadow:none;opacity:.55;transform:scale(.8)}
+#stars{font-size:22px;display:flex;align-items:center;gap:6px}
+#stars i{display:inline-block;width:22px;height:22px;background:var(--gold);clip-path:polygon(50% 0,62% 36%,100% 38%,70% 60%,80% 100%,50% 76%,20% 100%,30% 60%,0 38%,38% 36%)}
+#ability{font-size:16px;background:var(--ink);color:#fff;border-radius:99px;padding:3px 12px;text-shadow:none;opacity:0;transition:opacity .2s}
+#ability.on{opacity:1}
+#mute{pointer-events:auto;font:600 14px var(--font);color:#fff;background:var(--ink);border:2px solid #fff;border-radius:99px;padding:3px 12px;cursor:pointer;text-shadow:none}
+#mute:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#keys{right:max(16px,env(safe-area-inset-right,0px));top:calc(12px + env(safe-area-inset-top,0px));font-size:13px;line-height:1.5;text-align:right;opacity:.92}
+#toast{left:50%;top:22%;transform:translateX(-50%);font-size:30px;opacity:0;transition:opacity .25s;text-align:center;white-space:nowrap}
+#toast.on{opacity:1}
+#hint{left:50%;bottom:calc(26px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);font-size:18px;background:rgba(59,42,90,.7);padding:6px 16px;border-radius:99px;text-shadow:none;opacity:0;transition:opacity .25s;text-align:center;max-width:86vw}
+#hint.on{opacity:1}
+.overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--ov,rgba(143,211,255,.55));backdrop-filter:blur(3px);padding:16px;box-sizing:border-box;z-index:5}
+.overlay[hidden]{display:none}
+.card{background:var(--card);border:4px solid var(--ink);border-radius:28px;box-shadow:0 8px 0 var(--ink);padding:22px 26px;max-width:460px;width:100%;box-sizing:border-box;text-align:center;max-height:100%;overflow:auto;touch-action:pan-y}
+.card h1{margin:0 0 4px;font-size:38px;line-height:1.05;color:var(--pink-d);text-wrap:balance}
+.card p{margin:6px 0;font-size:16px;line-height:1.4}
+.tbl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;text-align:left;margin:14px 0;font-size:15px}
+.tbl b{background:var(--ink);color:#fff;border-radius:8px;padding:0 8px;justify-self:start;font-weight:600}
+button.go{font:700 22px var(--font);background:var(--pink);color:#fff;border:4px solid var(--ink);border-radius:99px;padding:8px 34px;box-shadow:0 5px 0 var(--ink);cursor:pointer;margin-top:6px}
+button.go:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+button.go:disabled{background:#cfc4df;cursor:wait}
+button.go:focus-visible{outline:4px solid var(--gold);outline-offset:3px}
+.credit{font-size:12px;opacity:.7;margin-top:12px}
+.credit a{color:inherit}
+button.go.alt{background:#fff;color:var(--ink);font-size:17px;padding:5px 22px;margin:8px 3px 0}
+#lvl{font-size:22px}
+.card.wide{max-width:580px}
+#grid{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin:12px 0 4px}
+.lv{font:600 15px var(--font);aspect-ratio:1;min-width:0;border-radius:10px;border:2px solid var(--ink);background:var(--lvc,var(--pink));text-shadow:0 1px 0 rgba(59,42,90,.55);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.lv:disabled{text-shadow:none;background:#d9d1e6;color:#8a7fa3;border-color:#8a7fa3;cursor:not-allowed}
+.lv.cur{background:var(--gold);color:var(--ink);box-shadow:0 0 0 3px var(--ink)}
+.lv:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.lock{display:inline-block;width:13px;height:10px;background:currentColor;border-radius:2px;position:relative;margin-top:5px}
+.lock::before{content:"";position:absolute;left:2px;top:-7px;width:5px;height:7px;border:2px solid currentColor;border-bottom:0;border-radius:6px 6px 0 0}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4}
+#legend{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;font-size:12px;margin:8px 0 2px;text-align:left}
+#legend i{display:inline-block;width:10px;height:10px;border-radius:3px;border:1.5px solid var(--ink);margin-right:4px;vertical-align:-1px}
+@media (max-width:520px){#grid{grid-template-columns:repeat(5,1fr)}}
+.lv .rate{display:block;font-size:9px;letter-spacing:0;line-height:1;margin-top:2px;color:#ffe14d;text-shadow:0 1px 0 rgba(59,42,90,.8)}
+.lv.cur .rate{color:var(--ink);text-shadow:none}
+#touch{position:fixed;inset:0;pointer-events:none;display:none;z-index:3}
+body.coarse #touch{display:block}
+body.coarse #keys{display:none}
+#joy{position:absolute;left:max(18px,env(safe-area-inset-left,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.35);border:3px solid rgba(59,42,90,.5);pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.85);border:3px solid var(--ink)}
+.tb{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;border:3px solid var(--ink);background:rgba(255,143,184,.85);color:#fff;font:700 15px var(--font);display:flex;align-items:center;justify-content:center;text-shadow:0 1px 0 var(--ink)}
+#bJump{width:78px;height:78px;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(30px + env(safe-area-inset-bottom,0px))}
+#bInhale{width:64px;height:64px;right:calc(max(18px,env(safe-area-inset-right,0px)) + 92px);bottom:calc(22px + env(safe-area-inset-bottom,0px));background:rgba(111,211,107,.85)}
+#bSpit{width:56px;height:56px;right:max(24px,env(safe-area-inset-right,0px));bottom:calc(120px + env(safe-area-inset-bottom,0px));background:rgba(255,216,74,.9);color:var(--ink);text-shadow:none}
+#bSwallow{width:56px;height:56px;right:calc(max(18px,env(safe-area-inset-right,0px)) + 80px);bottom:calc(100px + env(safe-area-inset-bottom,0px));background:rgba(143,160,255,.9)}
+@media (max-width:520px){.card h1{font-size:30px}#keys{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<canvas id="c" aria-label="Game view"></canvas>
+
+<div class="hud" id="top">
+  <div id="hearts" aria-label="Health"></div>
+  <div id="stars"><i></i><span id="starN">0</span></div>
+  <div id="lvl">Level 1</div>
+  <div id="ability"></div>
+  <button id="mute" type="button" aria-label="Toggle music">&#9835; Music on</button>
+</div>
+<div class="hud" id="keys">
+  WASD / arrows move &middot; drag to look<br>
+  Space jump &middot; tap in air to float<br>
+  hold J or Shift inhale &middot; K spit / puff &middot; L swallow &middot; M music
+</div>
+<div class="hud" id="toast"></div>
+<div class="hud" id="hint"></div>
+
+<div id="touch">
+  <div id="joy"><div id="knob"></div></div>
+  <div class="tb" id="bJump">JUMP</div>
+  <div class="tb" id="bInhale">INHALE</div>
+  <div class="tb" id="bSpit">SPIT</div>
+  <div class="tb" id="bSwallow">GULP</div>
+</div>
+
+<div class="overlay" id="start">
+  <div class="card">
+    <h1>Puffball Sky Run</h1>
+    <p>Hop across the sky islands, inhale enemies, and reach the golden Warp Star. Every 10 levels you warp to a brand-new world with its own look and music.</p>
+    <div class="tbl">
+      <b>WASD</b><span>Move (arrow keys work too)</span>
+      <b>Space</b><span>Jump. Tap again in the air to float like a balloon</span>
+      <b>J / Shift</b><span>Hold to inhale enemies</span>
+      <b>K</b><span>Spit a star when full, or puff air while floating</span>
+      <b>L</b><span>Swallow what you inhaled to heal</span>
+      <b>Mouse</b><span>Drag to turn the camera, wheel to zoom</span>
+    </div>
+    <p>Stomp on enemies too. Spiky Gordos can't be eaten, so go around them.</p>
+    <button class="go" id="playBtn" disabled>Loading&hellip;</button><br><button class="go alt" id="levelsBtn" type="button" disabled>Levels</button>
+    <p id="loadMsg" style="font-size:13px"></p>
+    <div id="loadBox" style="margin:6px 0 2px">
+      <div style="height:12px;border-radius:6px;background:rgba(0,0,0,.12);overflow:hidden"><div id="loadFill" style="height:100%;width:0%;background:#ff8fb8;transition:width .25s"></div></div>
+      <div id="loadPct" style="font-size:12px;margin-top:4px;opacity:.8">Loading 0%</div>
+    </div>
+    <div class="credit">Kirby model rigged by <a href="https://sketchfab.com/3d-models/kirby-model-rigged-c7c3419f4a0a4bc1896d495d50da40bb" target="_blank" rel="noopener">CirclesCreate</a> (CC-BY-4.0). Fan project, not affiliated with Nintendo.</div>
+  </div>
+</div>
+<div class="overlay" id="pause" hidden>
+  <div class="card"><h1>Paused</h1><button class="go" id="resumeBtn">Resume</button><br><button class="go alt" id="pLevelsBtn" type="button">Levels</button> <button class="go alt" id="restartBtn" type="button">Restart level</button></div>
+</div>
+<div class="overlay" id="levels" hidden>
+  <div class="card wide">
+    <h1>Choose a level</h1>
+    <p><span id="unlockedN">1</span> of 100 unlocked. Clear a level to unlock the next. Each row of 10 is a new world.</p>
+    <div id="grid"></div>
+    <div id="legend"></div>
+    <p id="starSummary" style="margin:10px 0 4px;font-weight:600"></p>
+    <button class="go alt" id="adminBtn" type="button">🔑 Admin sign in</button>
+    <button class="go alt" id="adminUnlockBtn" type="button" hidden>🔓 Unlock all levels</button>
+    <button class="go alt" id="levelsBack" type="button">Back</button>
+  </div>
+</div>
+<div id="flash"></div>
+
+<script type="importmap">
+{"imports":{
+ "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+ "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script>
+setTimeout(function(){
+  if(!window.__booted){
+    var m=document.getElementById('loadMsg');
+    if(m) m.textContent='Could not load the 3D engine. Check your connection and reload.';
+  }
+},12000);
+</script>
+<script src="savedata.js"></script>
+<script type="module">
+// Loads three.js, then the game's classic scripts in order.
+// They all share one global scope, so each file can use what the files before it define.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+window.THREE = THREE; window.GLTFLoader = GLTFLoader; window.SkeletonUtils = SkeletonUtils;
+window.__booted = true;
+
+const GAME_FILES = [
+ "assets/models/kirby_b64.js",
+ "assets/models/king_dedede_b64.js",
+ "js/engine.js",
+ "audio/sounds.js",
+ "audio/music.js",
+ "js/world.js",
+ "js/themes.js",
+ "levels/level1.js",
+ "levels/generated.js",
+ "levels/levels.js",
+ "levels/level35_starfield.js",
+ "levels/level100_boss.js",
+ "js/kirby.js",
+ "js/dedede.js",
+ "js/player.js",
+ "js/hud.js",
+ "js/enemies.js",
+ "js/collectibles.js",
+ "js/fx.js",
+ "js/physics.js",
+ "js/warp.js",
+ "js/loop.js",
+ "js/menu.js",
+ "scenes/intro.js",
+ "scenes/ending.js",
+ "js/flow.js"
+];
+
+// show the real error on the progress screen instead of a stuck bar
+window.addEventListener('error', e => {
+  const m = document.getElementById('loadMsg');
+  if(m && !window.__ready) m.textContent = 'Error: ' + e.message + ' (' + String(e.filename||'').split('/').pop() + ':' + e.lineno + ')';
+});
+// Progress bar: every script file, model and animation counts as one step.
+window.Loader = {
+  total: GAME_FILES.length + 2,      // + the Kirby and Dedede models (the animations are added later)
+  done: 0, warnings: [],
+  add(n){ this.total += n; this.draw(); },
+  tick(label){ this.done++; this.draw(label); },
+  warn(msg){ this.warnings.push(msg); this.show(); },
+  draw(label){
+    const pct = Math.min(100, Math.round(this.done / this.total * 100));
+    const fill = document.getElementById('loadFill'), t = document.getElementById('loadPct');
+    if(fill) fill.style.width = pct + '%';
+    if(t) t.textContent = (this.done >= this.total ? 'Ready' : 'Loading ' + pct + '%') + (label ? ' · ' + label : '');
+  },
+  show(){ const m = document.getElementById('loadMsg'); if(m) m.textContent = this.warnings.join(' '); },
+  finish(){ this.done = this.total; window.__ready = true; this.draw('ready'); this.show(); }
+};
+
+
+(async function(){
+  for(const f of GAME_FILES){
+    await new Promise((res, rej)=>{
+      const s = document.createElement('script');
+      s.src = f; s.onload = ()=>{ Loader.tick(f.split('/').pop()); res(); };
+      s.onerror = ()=>rej(new Error('Missing game file: '+f));
+      document.body.appendChild(s);
+    });
+  }
+})().catch(err=>{
+  console.error(err);
+  const m = document.getElementById('loadMsg'); if(m) m.textContent = err.message;
+});
+</script>
+
+</body></html>
